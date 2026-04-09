@@ -10,7 +10,7 @@
     "start": "node src/app.js"
   },
   "bin": {
-    "samplebrowser": "./src/app.js"
+    "sp": "./src/app.js"
   },
   "dependencies": {
     "blessed": "^0.1.81"

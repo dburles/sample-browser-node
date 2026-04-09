@@ -206,7 +206,7 @@ async function listDirectory(dirPath) {
     .map((e) => ({ name: e.name, isDir: true, path: join(dirPath, e.name) }));
 
   const files = entries
-    .filter((e) => e.isFile() && isAudioFile(e.name))
+    .filter((e) => e.isFile() && !e.name.startsWith(".") && isAudioFile(e.name))
     .sort((a, b) => collator.compare(a.name, b.name))
     .map((e) => ({ name: e.name, isDir: false, path: join(dirPath, e.name) }));
 
@@ -468,6 +468,7 @@ async function run() {
       "{#555-fg}R reload{/#555-fg}",
       "{#555-fg}~ home{/#555-fg}",
       "{#555-fg}PgUp/Dn ×10{/#555-fg}",
+      "{#555-fg}O finder{/#555-fg}",
       "{#555-fg}Q quit{/#555-fg}",
     ];
 
@@ -625,6 +626,15 @@ async function run() {
   });
 
   screen.key(["~"], async () => enterDirectory(homedir()));
+
+  screen.key(["o"], () => {
+    const item = state.items[state.cursor];
+    if (!item) return;
+    spawn("open", ["-R", item.path], {
+      stdio: "ignore",
+      detached: true,
+    }).unref();
+  });
 
   // ── Bootstrap ─────────────────────────────────────────────────────────────
 
