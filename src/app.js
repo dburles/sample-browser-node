@@ -83,9 +83,6 @@ const FORMAT_COLOR = {
   ".opus": "red",
 };
 
-// Debounce before auto-playing when scrolling
-const AUTOPLAY_DELAY_MS = 0;
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Audio Player
 // ─────────────────────────────────────────────────────────────────────────────
@@ -253,7 +250,6 @@ async function run() {
     items: [],
     cursor: 0,
     autoPlay: true,
-    autoPlayTimer: null,
   };
 
   // ── Blessed screen ────────────────────────────────────────────────────────
@@ -397,7 +393,7 @@ async function run() {
     if (item.isDir) {
       lines.push(" {yellow-fg}{bold}▸  Folder{/bold}{/yellow-fg}");
       lines.push("");
-      lines.push(` {bold}{white}${item.name}{/white}{/bold}`);
+      lines.push(` {bold}{white-fg}${item.name}{/white-fg}{/bold}`);
       lines.push("");
       lines.push(" {#2a2a2a-fg}──────────────────{/#2a2a2a-fg}");
       lines.push("");
@@ -411,7 +407,7 @@ async function run() {
 
       lines.push(` {${color}-fg}{bold}♪  ${label}{/bold}{/${color}-fg}`);
       lines.push("");
-      lines.push(` {bold}{white}${nameOnly}{/white}{/bold}`);
+      lines.push(` {bold}{white-fg}${nameOnly}{/white-fg}{/bold}`);
       lines.push(` {#4a4a4a-fg}${ext}{/#4a4a4a-fg}`);
       lines.push("");
       lines.push(" {#2a2a2a-fg}──────────────────{/#2a2a2a-fg}");
@@ -420,7 +416,7 @@ async function run() {
       try {
         const s = await stat(item.path);
         lines.push(
-          ` {#666-fg}Size  {/#666-fg}{white}${formatBytes(s.size)}{/white}`,
+          ` {#666-fg}Size  {/#666-fg}{white-fg}${formatBytes(s.size)}{/white-fg}`,
         );
         lines.push(
           ` {#666-fg}Date  {/#666-fg}{#999-fg}${formatDate(s.mtime)}{/#999-fg}`,
@@ -436,7 +432,7 @@ async function run() {
       if (isNowPlaying) {
         lines.push(" {green-fg}{bold}▶  Playing…{/bold}{/green-fg}");
         lines.push("");
-        lines.push(" {#444-fg}Space  ·  stop{/#444-fg}");
+        lines.push(" {#444-fg}S  ·  stop{/#444-fg}");
       } else {
         lines.push(" {#383838-fg}■  Ready{/#383838-fg}");
         lines.push("");
@@ -466,7 +462,7 @@ async function run() {
       "{#666-fg}↑↓ / jk{/#666-fg}",
       "{#666-fg}→↵ open·play{/#666-fg}",
       "{#666-fg}← esc back{/#666-fg}",
-      "{#666-fg}Space play·stop{/#666-fg}",
+      "{#666-fg}Space play{/#666-fg}",
       autoLabel,
       "{#555-fg}S stop{/#555-fg}",
       "{#555-fg}R reload{/#555-fg}",
@@ -488,15 +484,7 @@ async function run() {
 
   // ── Directory operations ──────────────────────────────────────────────────
 
-  function clearAutoPlayTimer() {
-    if (state.autoPlayTimer) {
-      clearTimeout(state.autoPlayTimer);
-      state.autoPlayTimer = null;
-    }
-  }
-
   async function enterDirectory(dirPath) {
-    clearAutoPlayTimer();
     player.stop();
     state.path = dirPath;
     state.cursor = 0;
@@ -508,7 +496,6 @@ async function run() {
     const parent = dirname(state.path);
     if (parent === state.path) return; // already at filesystem root
 
-    clearAutoPlayTimer();
     player.stop();
 
     const prevName = basename(state.path);
@@ -522,18 +509,14 @@ async function run() {
     await render();
   }
 
-  function scheduleAutoPlay() {
+  function playCurrentIfAudio() {
     if (!state.autoPlay) return;
-    clearAutoPlayTimer();
-    state.autoPlayTimer = setTimeout(async () => {
-      const item = state.items[state.cursor];
-      if (item && !item.isDir) {
-        player.play(item.path, async () => {
-          await render();
-        });
+    const item = state.items[state.cursor];
+    if (item && !item.isDir) {
+      player.play(item.path, async () => {
         await render();
-      }
-    }, AUTOPLAY_DELAY_MS);
+      });
+    }
   }
 
   // ── Cursor movement ───────────────────────────────────────────────────────
@@ -545,16 +528,16 @@ async function run() {
     );
     if (next !== state.cursor) {
       state.cursor = next;
+      playCurrentIfAudio(); // fire immediately before render
       await render();
-      scheduleAutoPlay();
     }
   }
 
   async function jumpCursor(pos) {
     const clamped = Math.max(0, Math.min(state.items.length - 1, pos));
     state.cursor = clamped;
+    playCurrentIfAudio(); // fire immediately before render
     await render();
-    scheduleAutoPlay();
   }
 
   // ── Actions ───────────────────────────────────────────────────────────────
@@ -566,7 +549,6 @@ async function run() {
     if (item.isDir) {
       await enterDirectory(item.path);
     } else {
-      clearAutoPlayTimer();
       player.play(item.path, async () => {
         await render();
       });
@@ -574,25 +556,40 @@ async function run() {
     }
   }
 
-  async function togglePlayback() {
+  async function playSelected() {
     const item = state.items[state.cursor];
     if (!item || item.isDir) return;
-
-    clearAutoPlayTimer();
-    if (player.isPlaying && player.current === item.path) {
-      player.stop();
-    } else {
-      player.play(item.path, async () => {
-        await render();
-      });
-    }
+    player.play(item.path, async () => {
+      await render();
+    });
     await render();
   }
 
   // ── Key bindings ──────────────────────────────────────────────────────────
 
+  // Ensure audio stops however the process ends
+  const stopOnExit = () => {
+    try {
+      player.stop();
+    } catch {
+      /* ignore */
+    }
+  };
+  process.once("exit", stopOnExit);
+  process.once("SIGINT", () => {
+    stopOnExit();
+    process.exit(0);
+  });
+  process.once("SIGTERM", () => {
+    stopOnExit();
+    process.exit(0);
+  });
+  process.once("SIGHUP", () => {
+    stopOnExit();
+    process.exit(0);
+  });
+
   const quit = () => {
-    clearAutoPlayTimer();
     player.stop();
     screen.destroy();
     process.exit(0);
@@ -610,10 +607,9 @@ async function run() {
   screen.key(["right", "l", "enter"], async () => activateSelected());
   screen.key(["left", "h", "escape"], async () => navigateUp());
 
-  screen.key(["space"], async () => togglePlayback());
+  screen.key(["space"], async () => playSelected());
 
   screen.key(["s"], async () => {
-    clearAutoPlayTimer();
     player.stop();
     await render();
   });
@@ -634,7 +630,7 @@ async function run() {
 
   await enterDirectory(startPath);
   fileList.focus();
-  scheduleAutoPlay(); // auto-play first item if it's an audio file
+  playCurrentIfAudio(); // auto-play first item if it's an audio file
 }
 
 run().catch((err) => {
