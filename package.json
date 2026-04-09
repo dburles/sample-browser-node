@@ -1,0 +1,18 @@
+{
+  "name": "samplebrowser",
+  "version": "1.0.0",
+  "description": "Terminal GUI for browsing and previewing audio sample libraries",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/app.js"
+  },
+  "bin": {
+    "samplebrowser": "./src/app.js"
+  },
+  "dependencies": {
+    "blessed": "^0.1.81"
+  }
+}
