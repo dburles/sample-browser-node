@@ -84,6 +84,147 @@ const FORMAT_COLOR = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Theme
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Query macOS appearance via `defaults read -g AppleInterfaceStyle`.
+ * Returns a Promise<'dark'|'light'>. Non-macOS always resolves 'dark'.
+ */
+function queryMacOSScheme() {
+  return new Promise((resolve) => {
+    if (process.platform !== "darwin") return resolve("dark");
+    const p = spawn("defaults", ["read", "-g", "AppleInterfaceStyle"], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    let out = "";
+    p.stdout.on("data", (d) => {
+      out += d;
+    });
+    p.on("close", (code) =>
+      resolve(code === 0 && out.trim() === "Dark" ? "dark" : "light"),
+    );
+    p.on("error", () => resolve("dark"));
+  });
+}
+
+/** Detect initial colour scheme from env vars (synchronous, used at startup). */
+function detectColorScheme() {
+  const fgbg = process.env.COLORFGBG;
+  if (fgbg) {
+    const parts = fgbg.split(";");
+    const bg = parseInt(parts[parts.length - 1], 10);
+    if (!isNaN(bg) && bg >= 8) return "light";
+    if (!isNaN(bg) && bg < 8) return "dark";
+  }
+  const termBg = (process.env.TERM_BACKGROUND ?? "").toLowerCase();
+  if (termBg === "light") return "light";
+  if (termBg === "dark") return "dark";
+  return "dark";
+}
+
+/** Build a full theme palette for the given scheme. */
+function buildTheme(scheme) {
+  return scheme === "light"
+    ? {
+        // ── Light theme ─────────────────────────────────────────────────────
+        // Title bar
+        titleBarBg: "#1565c0",
+        titleBarFg: "white",
+        titleBrandFg: "white", // "♪ samplebrowser" on blue bg — 21:1
+        // Accent / brand
+        accent: "#0277bd",
+        accentTag: "#0277bd",
+        // Path text in title bar (must read on titleBarBg)
+        pathFg: "#e8f4fd", // was #37474f — now ~4.7:1 on #1565c0
+        // Borders & labels
+        borderFg: "#0277bd",
+        labelFg: "#0277bd",
+        // File list items
+        itemFg: "#212121",
+        selectedBg: "#bbdefb",
+        selectedFg: "#0d47a1",
+        // Directory entries
+        dirFg: "yellow",
+        // Extension suffix in file list
+        extFg: "#546e7a",
+        // Format badge in file list
+        badgeFg: "#607d8b",
+        // Separator lines
+        separatorFg: "#bdbdbd",
+        // Scrollbar
+        scrollbarFg: "#0277bd",
+        // Preview panel content
+        previewFg: "#424242",
+        previewMutedFg: "#78909c",
+        // Metadata labels / values
+        metaKeyFg: "#78909c",
+        metaValFg: "#212121",
+        metaDateFg: "#546e7a",
+        // Status: playing / stopped / ready
+        playingFg: "green",
+        stoppedFg: "#bbdefb", // was #607d8b — now ~3.7:1 on #1565c0
+        readyFg: "#546e7a",
+        // Help bar
+        helpBarBg: "#f5f5f5",
+        helpBarFg: "#616161",
+        helpBarBorderFg: "#bdbdbd",
+        helpKeyFg: "#546e7a",
+        helpMutedFg: "#9e9e9e",
+        // Auto-play indicator
+        autoOnFg: "green",
+        autoOffFg: "#9e9e9e",
+        // Nothing-selected / empty state
+        emptyFg: "#9e9e9e",
+        nothingFg: "#9e9e9e",
+        // Hint text in preview
+        hintFg: "#9e9e9e",
+        hintonFg: "#78909c",
+      }
+    : {
+        // ── Dark theme ──────────────────────────────────────────────────────
+        titleBarBg: "#0d47a1",
+        titleBarFg: "white",
+        titleBrandFg: "#29b6f6", // "♪ samplebrowser" on blue bg — ~4.8:1
+        accent: "#29b6f6",
+        accentTag: "#29b6f6",
+        pathFg: "#90caf9", // was #5c7a8a — now ~5.6:1 on #0d47a1
+        borderFg: "#29b6f6",
+        labelFg: "#29b6f6",
+        itemFg: "#eeeeee",
+        selectedBg: "#1565c0",
+        selectedFg: "white",
+        dirFg: "yellow",
+        extFg: "#4a4a4a",
+        badgeFg: "#2e3a3f",
+        separatorFg: "#2a2a2a",
+        scrollbarFg: "#29b6f6",
+        previewFg: "#cccccc",
+        previewMutedFg: "#555555",
+        metaKeyFg: "#666666",
+        metaValFg: "white",
+        metaDateFg: "#999999",
+        playingFg: "green",
+        stoppedFg: "#90a4ae", // was #3a3a4a — now ~3.8:1 on #0d47a1
+        readyFg: "#383838",
+        helpBarBg: "#080808",
+        helpBarFg: "#555555",
+        helpBarBorderFg: "#2a2a2a",
+        helpKeyFg: "#666666",
+        helpMutedFg: "#555555",
+        autoOnFg: "green",
+        autoOffFg: "#383838",
+        emptyFg: "#444444",
+        nothingFg: "#333333",
+        hintFg: "#29b6f6",
+        hintonFg: "#555555",
+      };
+}
+
+let currentScheme = detectColorScheme();
+let THEME = buildTheme(currentScheme);
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Audio Player
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -263,6 +404,24 @@ async function run() {
 
   // ── Widgets ───────────────────────────────────────────────────────────────
 
+  /** Sync widget .style objects to the current THEME (called after a theme swap). */
+  function applyThemeToWidgets() {
+    titleBar.style.bg = THEME.titleBarBg;
+    titleBar.style.fg = THEME.titleBarFg;
+    fileList.style.border.fg = THEME.borderFg;
+    fileList.style.label.fg = THEME.labelFg;
+    fileList.style.selected.bg = THEME.selectedBg;
+    fileList.style.selected.fg = THEME.selectedFg;
+    fileList.style.item.fg = THEME.itemFg;
+    fileList.style.scrollbar.fg = THEME.scrollbarFg;
+    previewBox.style.border.fg = THEME.borderFg;
+    previewBox.style.label.fg = THEME.labelFg;
+    previewBox.style.fg = THEME.previewFg;
+    helpBar.style.border.fg = THEME.helpBarBorderFg;
+    helpBar.style.bg = THEME.helpBarBg;
+    helpBar.style.fg = THEME.helpBarFg;
+  }
+
   // Top title / now-playing bar
   const titleBar = blessed.box({
     parent: screen,
@@ -271,7 +430,7 @@ async function run() {
     width: "100%",
     height: 1,
     tags: true,
-    style: { bg: "#0d47a1", fg: "white" },
+    style: { bg: THEME.titleBarBg, fg: THEME.titleBarFg },
   });
 
   // Left panel: file list
@@ -288,14 +447,14 @@ async function run() {
     alwaysScroll: true,
     mouse: false,
     style: {
-      border: { fg: "#29b6f6" },
-      label: { fg: "#29b6f6", bold: true },
-      selected: { bg: "#1565c0", fg: "white", bold: true },
-      item: { fg: "#eeeeee" },
+      border: { fg: THEME.borderFg },
+      label: { fg: THEME.labelFg, bold: true },
+      selected: { bg: THEME.selectedBg, fg: THEME.selectedFg, bold: true },
+      item: { fg: THEME.itemFg },
     },
     scrollbar: {
       ch: "│",
-      style: { fg: "#29b6f6" },
+      style: { fg: THEME.scrollbarFg },
     },
   });
 
@@ -311,9 +470,9 @@ async function run() {
     tags: true,
     padding: { left: 1, right: 1, top: 0, bottom: 0 },
     style: {
-      border: { fg: "#29b6f6" },
-      label: { fg: "#29b6f6", bold: true },
-      fg: "#cccccc",
+      border: { fg: THEME.borderFg },
+      label: { fg: THEME.labelFg, bold: true },
+      fg: THEME.previewFg,
     },
   });
 
@@ -328,9 +487,9 @@ async function run() {
     border: { type: "line" },
     padding: { left: 1 },
     style: {
-      border: { fg: "#2a2a2a" },
-      bg: "#080808",
-      fg: "#555555",
+      border: { fg: THEME.helpBarBorderFg },
+      bg: THEME.helpBarBg,
+      fg: THEME.helpBarFg,
     },
   });
 
@@ -339,44 +498,50 @@ async function run() {
   function renderTitleBar() {
     const shortPath = state.path.replace(homedir(), "~");
     const playStatus = player.isPlaying
-      ? `  {green-fg}{bold}▶  ${basename(player.current)}{/bold}{/green-fg}`
-      : "  {#3a3a4a-fg}■  stopped{/#3a3a4a-fg}";
+      ? `  {${THEME.playingFg}-fg}{bold}\u25b6  ${basename(player.current)}{/bold}{/${THEME.playingFg}-fg}`
+      : `  {${THEME.stoppedFg}-fg}\u25a0  stopped{/${THEME.stoppedFg}-fg}`;
 
     titleBar.setContent(
-      ` {bold}{#29b6f6-fg}♪ samplebrowser{/#29b6f6-fg}{/bold}  {#5c7a8a-fg}${shortPath}{/#5c7a8a-fg}${playStatus}`,
+      ` {bold}{${THEME.titleBrandFg}-fg}\u266a samplebrowser{/${THEME.titleBrandFg}-fg}{/bold}  {${THEME.pathFg}-fg}${shortPath}{/${THEME.pathFg}-fg}${playStatus}`,
     );
   }
 
   function renderFileList() {
     const rows = state.items.map((item) => {
       if (item.isDir) {
-        return `{yellow-fg}▸ {bold}${item.name}/{/bold}{/yellow-fg}`;
+        return `{${THEME.dirFg}-fg}▸ {bold}${item.name}/{/bold}{/${THEME.dirFg}-fg}`;
       }
 
       const ext = extname(item.name).toLowerCase();
       const isNowPlaying = player.isPlaying && player.current === item.path;
-      const color = isNowPlaying ? "green" : (FORMAT_COLOR[ext] ?? "white");
+      const color = isNowPlaying
+        ? THEME.playingFg
+        : (FORMAT_COLOR[ext] ?? "white");
       const label = FORMAT_LABEL[ext] ?? ext.toUpperCase().replace(".", "");
-      const playIcon = isNowPlaying ? "{green-fg}▶{/green-fg} " : "  ";
+      const playIcon = isNowPlaying
+        ? `{${THEME.playingFg}-fg}▶{/${THEME.playingFg}-fg} `
+        : "  ";
       const nameOnly = item.name.slice(0, item.name.length - ext.length);
 
       return (
         `${playIcon}{${color}-fg}${nameOnly}{/${color}-fg}` +
-        `{#4a4a4a-fg}${ext}{/#4a4a4a-fg}  {#2e3a3f-fg}${label}{/#2e3a3f-fg}`
+        `{${THEME.extFg}-fg}${ext}{/${THEME.extFg}-fg}  {${THEME.badgeFg}-fg}${label}{/${THEME.badgeFg}-fg}`
       );
     });
 
     fileList.setItems(
       rows.length
         ? rows
-        : ["{#444-fg}  (no audio files in this folder){/#444-fg}"],
+        : [
+            `{${THEME.emptyFg}-fg}  (no audio files in this folder){/${THEME.emptyFg}-fg}`,
+          ],
     );
     fileList.select(state.cursor);
 
     const dirLabel = basename(state.path) || state.path;
     const count = state.items.length
-      ? ` {#29b6f6-fg}{bold}${dirLabel}{/bold}{/#29b6f6-fg} {#3a3a4a-fg}${state.items.length} items{/#3a3a4a-fg} `
-      : ` {#29b6f6-fg}{bold}${dirLabel}{/bold}{/#29b6f6-fg} `;
+      ? ` {${THEME.accentTag}-fg}{bold}${dirLabel}{/bold}{/${THEME.accentTag}-fg} {${THEME.badgeFg}-fg}${state.items.length} items{/${THEME.badgeFg}-fg} `
+      : ` {${THEME.accentTag}-fg}{bold}${dirLabel}{/bold}{/${THEME.accentTag}-fg} `;
     fileList.setLabel(count);
   }
 
@@ -384,20 +549,26 @@ async function run() {
     const item = state.items[state.cursor];
 
     if (!item) {
-      previewBox.setContent("\n{#333-fg}  Nothing selected{/#333-fg}");
+      previewBox.setContent(
+        `\n{${THEME.nothingFg}-fg}  Nothing selected{/${THEME.nothingFg}-fg}`,
+      );
       return;
     }
 
     const lines = [""];
 
     if (item.isDir) {
-      lines.push(" {yellow-fg}{bold}▸  Folder{/bold}{/yellow-fg}");
+      lines.push(
+        ` {${THEME.dirFg}-fg}{bold}▸  Folder{/bold}{/${THEME.dirFg}-fg}`,
+      );
       lines.push("");
       lines.push(` {bold}{white-fg}${item.name}{/white-fg}{/bold}`);
       lines.push("");
-      lines.push(" {#2a2a2a-fg}──────────────────{/#2a2a2a-fg}");
+      lines.push(
+        ` {${THEME.separatorFg}-fg}──────────────────{/${THEME.separatorFg}-fg}`,
+      );
       lines.push("");
-      lines.push(" {#555-fg}→  Enter to open{/#555-fg}");
+      lines.push(` {${THEME.hintFg}-fg}→  Enter to open{/${THEME.hintFg}-fg}`);
     } else {
       const ext = extname(item.name).toLowerCase();
       const color = FORMAT_COLOR[ext] ?? "white";
@@ -408,46 +579,56 @@ async function run() {
       lines.push(` {${color}-fg}{bold}♪  ${label}{/bold}{/${color}-fg}`);
       lines.push("");
       lines.push(` {bold}{white-fg}${nameOnly}{/white-fg}{/bold}`);
-      lines.push(` {#4a4a4a-fg}${ext}{/#4a4a4a-fg}`);
+      lines.push(` {${THEME.extFg}-fg}${ext}{/${THEME.extFg}-fg}`);
       lines.push("");
-      lines.push(" {#2a2a2a-fg}──────────────────{/#2a2a2a-fg}");
+      lines.push(
+        ` {${THEME.separatorFg}-fg}──────────────────{/${THEME.separatorFg}-fg}`,
+      );
       lines.push("");
 
       try {
         const s = await stat(item.path);
         lines.push(
-          ` {#666-fg}Size  {/#666-fg}{white-fg}${formatBytes(s.size)}{/white-fg}`,
+          ` {${THEME.metaKeyFg}-fg}Size  {/${THEME.metaKeyFg}-fg}{${THEME.metaValFg}-fg}${formatBytes(s.size)}{/${THEME.metaValFg}-fg}`,
         );
         lines.push(
-          ` {#666-fg}Date  {/#666-fg}{#999-fg}${formatDate(s.mtime)}{/#999-fg}`,
+          ` {${THEME.metaKeyFg}-fg}Date  {/${THEME.metaKeyFg}-fg}{${THEME.metaDateFg}-fg}${formatDate(s.mtime)}{/${THEME.metaDateFg}-fg}`,
         );
       } catch {
         /* ignore stat errors */
       }
 
       lines.push("");
-      lines.push(" {#2a2a2a-fg}──────────────────{/#2a2a2a-fg}");
+      lines.push(
+        ` {${THEME.separatorFg}-fg}──────────────────{/${THEME.separatorFg}-fg}`,
+      );
       lines.push("");
 
       if (isNowPlaying) {
-        lines.push(" {green-fg}{bold}▶  Playing…{/bold}{/green-fg}");
+        lines.push(
+          ` {${THEME.playingFg}-fg}{bold}▶  Playing…{/bold}{/${THEME.playingFg}-fg}`,
+        );
         lines.push("");
-        lines.push(" {#444-fg}S  ·  stop{/#444-fg}");
+        lines.push(` {${THEME.hintonFg}-fg}S  ·  stop{/${THEME.hintonFg}-fg}`);
       } else {
-        lines.push(" {#383838-fg}■  Ready{/#383838-fg}");
+        lines.push(` {${THEME.readyFg}-fg}■  Ready{/${THEME.readyFg}-fg}`);
         lines.push("");
-        lines.push(" {#444-fg}Space / Enter  ·  play{/#444-fg}");
+        lines.push(
+          ` {${THEME.hintFg}-fg}Space / Enter  ·  play{/${THEME.hintFg}-fg}`,
+        );
       }
 
       lines.push("");
-      lines.push(" {#2a2a2a-fg}──────────────────{/#2a2a2a-fg}");
+      lines.push(
+        ` {${THEME.separatorFg}-fg}──────────────────{/${THEME.separatorFg}-fg}`,
+      );
       lines.push("");
       lines.push(
         state.autoPlay
-          ? " {green-fg}◉  auto-play{/green-fg}"
-          : " {#383838-fg}○  auto-play{/#383838-fg}",
+          ? ` {${THEME.autoOnFg}-fg}◉  auto-play{/${THEME.autoOnFg}-fg}`
+          : ` {${THEME.autoOffFg}-fg}○  auto-play{/${THEME.autoOffFg}-fg}`,
       );
-      lines.push(" {#333-fg}A  ·  toggle{/#333-fg}");
+      lines.push(` {${THEME.hintFg}-fg}A  ·  toggle{/${THEME.hintFg}-fg}`);
     }
 
     previewBox.setContent(lines.join("\n"));
@@ -455,21 +636,21 @@ async function run() {
 
   function renderHelpBar() {
     const autoLabel = state.autoPlay
-      ? "{green-fg}◉{/green-fg}{#555-fg} auto{/#555-fg}"
-      : "{#383838-fg}○ auto{/#383838-fg}";
+      ? `{${THEME.autoOnFg}-fg}◉{/${THEME.autoOnFg}-fg}{${THEME.helpKeyFg}-fg} auto{/${THEME.helpKeyFg}-fg}`
+      : `{${THEME.autoOffFg}-fg}○ auto{/${THEME.autoOffFg}-fg}`;
 
     const parts = [
-      "{#666-fg}↑↓ / jk{/#666-fg}",
-      "{#666-fg}→↵ open·play{/#666-fg}",
-      "{#666-fg}← esc back{/#666-fg}",
-      "{#666-fg}Space play{/#666-fg}",
+      `{${THEME.helpKeyFg}-fg}↑↓ / jk{/${THEME.helpKeyFg}-fg}`,
+      `{${THEME.helpKeyFg}-fg}→↵ open·play{/${THEME.helpKeyFg}-fg}`,
+      `{${THEME.helpKeyFg}-fg}← esc back{/${THEME.helpKeyFg}-fg}`,
+      `{${THEME.helpKeyFg}-fg}Space play{/${THEME.helpKeyFg}-fg}`,
       autoLabel,
-      "{#555-fg}S stop{/#555-fg}",
-      "{#555-fg}R reload{/#555-fg}",
-      "{#555-fg}~ home{/#555-fg}",
-      "{#555-fg}PgUp/Dn ×10{/#555-fg}",
-      "{#555-fg}O finder{/#555-fg}",
-      "{#555-fg}Q quit{/#555-fg}",
+      `{${THEME.helpMutedFg}-fg}S stop{/${THEME.helpMutedFg}-fg}`,
+      `{${THEME.helpMutedFg}-fg}R reload{/${THEME.helpMutedFg}-fg}`,
+      `{${THEME.helpMutedFg}-fg}~ home{/${THEME.helpMutedFg}-fg}`,
+      `{${THEME.helpMutedFg}-fg}PgUp/Dn ×10{/${THEME.helpMutedFg}-fg}`,
+      `{${THEME.helpMutedFg}-fg}O finder{/${THEME.helpMutedFg}-fg}`,
+      `{${THEME.helpMutedFg}-fg}Q quit{/${THEME.helpMutedFg}-fg}`,
     ];
 
     helpBar.setContent(parts.join("  "));
@@ -591,6 +772,7 @@ async function run() {
   });
 
   const quit = () => {
+    if (schemeTimer) clearTimeout(schemeTimer);
     player.stop();
     screen.destroy();
     process.exit(0);
@@ -635,6 +817,21 @@ async function run() {
       detached: true,
     }).unref();
   });
+
+  // ── Dark-mode polling (macOS only) ──────────────────────────────────────
+
+  let schemeTimer = null;
+  async function pollScheme() {
+    const detected = await queryMacOSScheme();
+    if (detected !== currentScheme) {
+      currentScheme = detected;
+      THEME = buildTheme(currentScheme);
+      applyThemeToWidgets();
+      await render();
+    }
+    schemeTimer = setTimeout(pollScheme, 2000);
+  }
+  if (process.platform === "darwin") schemeTimer = setTimeout(pollScheme, 2000);
 
   // ── Bootstrap ─────────────────────────────────────────────────────────────
 
