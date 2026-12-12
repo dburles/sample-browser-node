@@ -4,7 +4,7 @@
 
 It displays folders and supported audio files in a two-panel interface, shows file details, and previews audio using a native or fallback audio player.
 
-<img width="1873" height="1053" alt="Screenshot 2026-12-12 at 3 35 18 pm" src="https://github.com/user-attachments/assets/5dfa17fe-1d42-4560-8acb-b6f024112746" />
+<img width="1877" height="1055" alt="Screenshot 2026-12-12 at 3 36 53 pm" src="https://github.com/user-attachments/assets/2d4da97e-fdec-4825-a40f-863118ea06c5" />
 
 ## Requirements
 
