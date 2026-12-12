@@ -1,5 +1,5 @@
 {
-  "name": "samplebrowser",
+  "name": "sample-browser-node",
   "version": "1.0.0",
   "description": "Terminal GUI for browsing and previewing audio sample libraries",
   "type": "module",

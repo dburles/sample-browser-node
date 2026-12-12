@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * samplebrowser — Terminal GUI for browsing and previewing audio samples.
+ * sample-browser-node — Terminal GUI for browsing and previewing audio samples.
  *
  * Usage:  node src/app.js [directory]
  *
@@ -131,7 +131,7 @@ function buildTheme(scheme) {
         // Title bar
         titleBarBg: "#1565c0",
         titleBarFg: "white",
-        titleBrandFg: "white", // "♪ samplebrowser" on blue bg — 21:1
+        titleBrandFg: "white", // "♪ sample-browser-node" on blue bg — 21:1
         // Accent / brand
         accent: "#0277bd",
         accentTag: "#0277bd",
@@ -185,7 +185,7 @@ function buildTheme(scheme) {
         // ── Dark theme ──────────────────────────────────────────────────────
         titleBarBg: "#0d47a1",
         titleBarFg: "white",
-        titleBrandFg: "#29b6f6", // "♪ samplebrowser" on blue bg — ~4.8:1
+        titleBrandFg: "#29b6f6", // "♪ sample-browser-node" on blue bg — ~4.8:1
         accent: "#29b6f6",
         accentTag: "#29b6f6",
         pathFg: "#90caf9", // was #5c7a8a — now ~5.6:1 on #0d47a1
@@ -396,7 +396,7 @@ async function run() {
   // ── Blessed screen ────────────────────────────────────────────────────────
   const screen = blessed.screen({
     smartCSR: true,
-    title: "samplebrowser",
+    title: "sample-browser-node",
     fullUnicode: true,
     forceUnicode: true,
     dockBorders: true,
@@ -502,7 +502,7 @@ async function run() {
       : `  {${THEME.stoppedFg}-fg}\u25a0  stopped{/${THEME.stoppedFg}-fg}`;
 
     titleBar.setContent(
-      ` {bold}{${THEME.titleBrandFg}-fg}\u266a samplebrowser{/${THEME.titleBrandFg}-fg}{/bold}  {${THEME.pathFg}-fg}${shortPath}{/${THEME.pathFg}-fg}${playStatus}`,
+      ` {bold}{${THEME.titleBrandFg}-fg}\u266a sample-browser-node{/${THEME.titleBrandFg}-fg}{/bold}  {${THEME.pathFg}-fg}${shortPath}{/${THEME.pathFg}-fg}${playStatus}`,
     );
   }
 
